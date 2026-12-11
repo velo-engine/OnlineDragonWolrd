@@ -32,7 +32,9 @@ ANIMS = ["idle", "walk", "run", "punch", "jump"]
 
 # triangle budget per model for mobile (texture 512px JPEG); the full MOSS models stay in art_raw/models
 TRIS = {"boss_wolfking": 4000, "dragon_fire": 3000, "dragon_frost": 3000, "dragon_leaf": 3000,
-        "tree": 800, "pine": 800, "rock": 400, "mushroom": 600}
+        "tree": 800, "pine": 800, "rock": 400, "mushroom": 600,
+        "house_red": 2000, "house_blue": 2000, "blacksmith": 2000, "tavern": 2500, "market_stall": 1200,
+        "well": 1000, "shrine": 1200, "torch": 300, "fence": 300, "signpost": 300}
 TRIS_MONSTER = 2000
 BLENDER = shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
 
@@ -76,6 +78,23 @@ PROPS = {
     "rock": "a mossy gray boulder rock",
     "mushroom": "a giant red mushroom with white spots",
 }
+BUILD_STYLE = ("single building only, whole building visible, three-quarter front view from slightly above, cute chunky "
+               "fantasy village style, stylized low poly 3D game asset, hand-painted texture, plain white background")
+# công trình trong làng (prop tĩnh, cùng pipeline với PROPS)
+VILLAGE = {
+    "house_red": "a cozy round fantasy cottage with cream plaster walls, wooden beams, a red tiled cone roof and a wooden door",
+    "house_blue": "a small two-story fantasy timber house with stone base, blue shingle roof, chimney and round windows",
+    "blacksmith": "a fantasy blacksmith forge hut with a stone chimney, open front, anvil and glowing furnace, slate roof",
+    "tavern": "a fantasy village tavern inn with stone ground floor, timber upper floor, green roof and a hanging sign board without text",
+    "market_stall": "a wooden fantasy market stall with a striped red and white cloth canopy and crates of fruit",
+    "well": "a round stone village well with a small wooden roof, rope and bucket",
+    "shrine": "a round carved stone altar pedestal with glowing purple runes, three steps, empty top",
+    "torch": "a wooden standing torch post with an iron fire basket on top, no fire",
+    "fence": "a short straight section of rustic wooden village fence with two posts",
+    "signpost": "a wooden signpost with three blank arrow boards pointing different directions",
+}
+# small props of the village: the building style turns them into houses
+VILLAGE_SMALL = {"torch", "fence", "signpost"}
 # tên: (prompt, w, h, thư mục đích, tách nền?)
 IMAGES = {
     "icon_claw": ("game skill icon, three glowing orange claw slash marks, dark round badge, vibrant, centered", 512, 512, "ui", False),
@@ -150,8 +169,8 @@ def build_char(name, desc, seed=11):
     log(name, f"=> client/assets/models/{name}.glb")
 
 
-def build_prop(name, desc, seed=5):
-    img = ref_image(name, f"{desc}, {PROP_STYLE}", seed)
+def build_prop(name, desc, seed=5, style=PROP_STYLE):
+    img = ref_image(name, f"{desc}, {style}", seed)
     m = step(name, "model", lambda: moss.model_from_image(img, seed=seed, faces=4000))
     t = step(name, "texture", lambda: moss.texture(m, 1024))
     install_model(name, moss.model_file({"model_filename": STATE[name]["texture_file"]}))
@@ -189,6 +208,8 @@ def main():
         return
     only = [x for x in a.only.split(",") if x]
     jobs = [(n, build_char, d) for n, d in CHARS.items()] + [(n, build_prop, d) for n, d in PROPS.items()] + \
+           [(n, lambda n, d: build_prop(n, d, style=PROP_STYLE if n in VILLAGE_SMALL else BUILD_STYLE), d)
+            for n, d in VILLAGE.items()] + \
            [(n, build_image, s) for n, s in IMAGES.items()]
     jobs = [j for j in jobs if not only or j[0] in only]
     if a.list:

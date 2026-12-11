@@ -80,7 +80,7 @@ pub fn build_world(mut sc core.Scene, terrain &render3d.Terrain3D) {
 	}
 	mut props := core.Node.new('Props')
 	world.add_child(mut props)
-	build_village(mut props, terrain)
+	build_village(mut props, db, terrain)
 	scatter(mut props, db, terrain)
 	// air: fireflies and pollen around the camera
 	mut amb := core.Node.new('Ambient')
@@ -116,14 +116,17 @@ fn mesh_node(name string, mesh string, pos core.Vec3, rot core.Vec3, scale core.
 	return n
 }
 
-fn build_village(mut props core.Node, terrain &render3d.Terrain3D) {
+fn build_village(mut props core.Node, db &assets.AssetDatabase, terrain &render3d.Terrain3D) {
 	y0 := ground(terrain, 0, 0)
 	// the dragon crystal: where dragons come back to life
 	mut crystal := core.Node.new('Crystal')
 	crystal.add_component(&render3d.Transform3D{
 		position: core.vec3(0, y0, 0)
 	})
-	mut gem := mesh_node('Gem', 'cone', core.vec3(0, 2.6, 0), core.vec3(0, 0, 0), core.vec3(0.9,
+	// the altar under it: the shrine model (about 2 m tall, scaled to shrine_scale), else a flat stone disc
+	shrine := prop_model(db, 'shrine')
+	lift := if _ := shrine { moss_model_height * shrine_scale - 0.4 } else { f32(0) }
+	mut gem := mesh_node('Gem', 'cone', core.vec3(0, 2.6 + lift, 0), core.vec3(0, 0, 0), core.vec3(0.9,
 		2.2, 0.9), core.rgba(150, 120, 255, 255))
 	if mut m := gem.get_component[render3d.MeshRenderer3D]() {
 		m.emissive = core.rgba(90, 50, 200, 255)
@@ -137,18 +140,30 @@ fn build_village(mut props core.Node, terrain &render3d.Terrain3D) {
 		bob:   0.25
 	})
 	crystal.add_child(mut gem)
-	mut gem2 := mesh_node('GemTop', 'cone', core.vec3(0, 1.4, 0), core.vec3(180, 0, 0),
+	mut gem2 := mesh_node('GemTop', 'cone', core.vec3(0, 1.4 + lift, 0), core.vec3(180, 0, 0),
 		core.vec3(0.9, 1.0, 0.9), core.rgba(150, 120, 255, 255))
 	if mut m := gem2.get_component[render3d.MeshRenderer3D]() {
 		m.emissive = core.rgba(90, 50, 200, 255)
 		m.rim = 1
 	}
 	crystal.add_child(mut gem2)
-	crystal.add_child(mut mesh_node('Base', 'cylinder', core.vec3(0, 0.2, 0), core.vec3(0, 0, 0),
-		core.vec3(3, 0.4, 3), core.rgba(170, 160, 150, 255)))
+	if ref := shrine {
+		mut base := core.Node.new('Shrine')
+		base.add_component(&render3d.Transform3D{
+			position: core.vec3(0, -0.05, 0)
+			scale:    core.vec3(shrine_scale, shrine_scale, shrine_scale)
+		})
+		base.add_component(&render3d.MeshRenderer3D{
+			model: ref
+		})
+		crystal.add_child(mut base)
+	} else {
+		crystal.add_child(mut mesh_node('Base', 'cylinder', core.vec3(0, 0.2, 0), core.vec3(0, 0, 0),
+			core.vec3(3, 0.4, 3), core.rgba(170, 160, 150, 255)))
+	}
 	mut sparks := core.Node.new('Sparks')
 	sparks.add_component(&render3d.Transform3D{
-		position: core.vec3(0, 1.2, 0)
+		position: core.vec3(0, 1.2 + lift, 0)
 	})
 	sparks.add_component(&render3d.Particles3D{
 		preset: 'portal'
@@ -163,43 +178,55 @@ fn build_village(mut props core.Node, terrain &render3d.Terrain3D) {
 	})
 	crystal.add_child(mut sparks)
 	props.add_child(mut crystal)
-	// huts around the square
-	for i in 0 .. 5 {
-		a := f32(i) / 5 * 2 * math.pi + 0.6
-		x := f32(math.sin(a)) * 9.5
-		z := f32(math.cos(a)) * 9.5
-		// leave the roads (north, south...) open
-		mut hut := core.Node.new('Hut${i}')
-		hut.add_component(&render3d.Transform3D{
-			position: core.vec3(x, ground(terrain, x, z), z)
-			rotation: core.vec3(0, a * 180 / math.pi + 180, 0)
-		})
-		hut.add_child(mut mesh_node('Wall', 'cylinder', core.vec3(0, 1.1, 0), core.vec3(0, 0, 0),
-			core.vec3(2.6, 2.2, 2.6), core.rgba(225, 200, 160, 255)))
-		hut.add_child(mut mesh_node('Roof', 'cone', core.vec3(0, 3.0, 0), core.vec3(0, 0, 0),
-			core.vec3(3.4, 1.8, 3.4), if i % 2 == 0 {
-			core.rgba(200, 80, 60, 255)
-		} else {
-			core.rgba(90, 120, 200, 255)
-		}))
-		hut.add_child(mut mesh_node('Door', 'cube', core.vec3(0, 0.7, 1.28), core.vec3(0, 0, 0),
-			core.vec3(0.8, 1.4, 0.1), core.rgba(110, 70, 40, 255)))
-		props.add_child(mut hut)
+	// buildings in the gaps between the roads (angles measured from +z toward +x; the roads leave at about
+	// -147, -99, -74, -50, -8, 0, 61, 81, 139, 144 and 180 degrees). The front (+z of the model) faces the crystal.
+	// footprints: the models are ~2.6 wide at scale 1, so a house at scale 2.4 is ~6 m across
+	buildings := [
+		VillageSpot{'tavern', 30, 13.0, 3.4},
+		VillageSpot{'house_red', 110, 11.5, 2.6},
+		VillageSpot{'house_blue', -29, 13.0, 2.4},
+		VillageSpot{'blacksmith', -123, 12.5, 2.3},
+		VillageSpot{'market_stall', -164, 12.0, 1.4},
+		VillageSpot{'well', 162, 10.0, 1.1},
+		VillageSpot{'signpost', -86, 12.5, 1.0},
+		VillageSpot{'house_red', 45, 21.0, 2.4},
+		VillageSpot{'house_blue', -128, 21.0, 2.5},
+	]
+	for i, b in buildings {
+		village_model(mut props, db, terrain, b, i)
 	}
-	// torches on the square
+	// fence sections in the narrow gaps between roads and houses
+	for a in [71, 92, 165, -62, -86] {
+		village_model(mut props, db, terrain, VillageSpot{'fence', f32(a), 15.5, 0.6}, 100 + a)
+	}
+	// torches on the square: the models hold the fire on top
+	torch := prop_model(db, 'torch')
 	for i in 0 .. 4 {
 		a := f32(i) / 4 * 2 * math.pi + math.pi / 4
 		x := f32(math.sin(a)) * 5.5
 		z := f32(math.cos(a)) * 5.5
-		mut torch := core.Node.new('Torch${i}')
-		torch.add_component(&render3d.Transform3D{
+		mut t := core.Node.new('Torch${i}')
+		t.add_component(&render3d.Transform3D{
 			position: core.vec3(x, ground(terrain, x, z), z)
 		})
-		torch.add_child(mut mesh_node('Pole', 'cylinder', core.vec3(0, 0.8, 0), core.vec3(0, 0, 0),
-			core.vec3(0.14, 1.6, 0.14), core.rgba(100, 70, 45, 255)))
+		mut fire_y := f32(1.75)
+		if ref := torch {
+			mut m := core.Node.new('Model')
+			m.add_component(&render3d.Transform3D{
+				scale: core.vec3(1.1, 1.1, 1.1)
+			})
+			m.add_component(&render3d.MeshRenderer3D{
+				model: ref
+			})
+			t.add_child(mut m)
+			fire_y = 2.1
+		} else {
+			t.add_child(mut mesh_node('Pole', 'cylinder', core.vec3(0, 0.8, 0), core.vec3(0, 0, 0),
+				core.vec3(0.14, 1.6, 0.14), core.rgba(100, 70, 45, 255)))
+		}
 		mut fire := core.Node.new('Fire')
 		fire.add_component(&render3d.Transform3D{
-			position: core.vec3(0, 1.75, 0)
+			position: core.vec3(0, fire_y, 0)
 		})
 		fire.add_component(&render3d.Particles3D{
 			preset:     'fire'
@@ -218,9 +245,54 @@ fn build_village(mut props core.Node, terrain &render3d.Terrain3D) {
 				flicker:   0.5
 			})
 		}
-		torch.add_child(mut fire)
-		props.add_child(mut torch)
+		t.add_child(mut fire)
+		props.add_child(mut t)
 	}
+}
+
+// height of the crystal's altar: the shrine model is ~2 m tall, so this makes it ~1.5 m
+const shrine_scale = f32(0.75)
+
+// VillageSpot — one building of the village: which model, where around the crystal, how big (the MOSS models
+// are about 2 m tall).
+struct VillageSpot {
+	model string
+	angle f32 // degrees, from +z toward +x
+	dist  f32
+	scale f32
+}
+
+fn village_model(mut props core.Node, db &assets.AssetDatabase, terrain &render3d.Terrain3D, b VillageSpot, i int) {
+	a := b.angle * math.pi / 180
+	x := f32(math.sin(a)) * b.dist
+	z := f32(math.cos(a)) * b.dist
+	mut n := core.Node.new('${b.model}${i}')
+	n.add_component(&render3d.Transform3D{
+		position: core.vec3(x, ground(terrain, x, z) - 0.05, z)
+		rotation: core.vec3(0, b.angle + 180, 0)
+		scale:    core.vec3(b.scale, b.scale, b.scale)
+	})
+	if ref := prop_model(db, b.model) {
+		n.add_component(&render3d.MeshRenderer3D{
+			model: ref
+		})
+	} else if b.model.starts_with('house') || b.model in ['tavern', 'blacksmith'] {
+		// no model yet: the old round hut, at about the same size
+		hk := 1 / b.scale * 1.1
+		n.add_child(mut mesh_node('Wall', 'cylinder', core.vec3(0, 1.1 * hk, 0), core.vec3(0, 0, 0),
+			core.vec3(2.6 * hk, 2.2 * hk, 2.6 * hk), core.rgba(225, 200, 160, 255)))
+		n.add_child(mut mesh_node('Roof', 'cone', core.vec3(0, 3.0 * hk, 0), core.vec3(0, 0, 0),
+			core.vec3(3.4 * hk, 1.8 * hk, 3.4 * hk), if b.model == 'house_blue' {
+			core.rgba(90, 120, 200, 255)
+		} else {
+			core.rgba(200, 80, 60, 255)
+		}))
+		n.add_child(mut mesh_node('Door', 'cube', core.vec3(0, 0.7 * hk, 1.28 * hk), core.vec3(0, 0, 0),
+			core.vec3(0.8 * hk, 1.4 * hk, 0.1 * hk), core.rgba(110, 70, 40, 255)))
+	} else {
+		return
+	}
+	props.add_child(mut n)
 }
 
 // prop_model: a rigid model from assets/models/<name>.glb, or none.
@@ -230,7 +302,8 @@ fn prop_model(db &assets.AssetDatabase, name string) ?assets.AssetRef[assets.Mod
 }
 
 fn near_road(x f32, z f32) bool {
-	if x * x + z * z < 15 * 15 {
+	if x * x + z * z < 25 * 25 {
+		// the village and its outer houses
 		return true
 	}
 	p := core.vec2(x, z)
