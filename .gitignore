@@ -1,0 +1,9 @@
+# secrets — the MOSS API key lives here
+.env
+# raw generator output (reference images, task state)
+art_raw/
+# builds
+server/dragonworld
+client/dragon_client
+client/client
+*.dSYM/

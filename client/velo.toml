@@ -1,0 +1,12 @@
+# Settings for `velo build` / `velo run` on Android and iOS. Paths are relative to this file.
+
+[app]
+name = "Dragon World"
+id = "com.dragonworld.online"
+version = "0.1.0"
+build = 1
+orientation = "portrait"
+# icon = "icon.png"
+
+[build]
+exclude = ["*.psd"]
