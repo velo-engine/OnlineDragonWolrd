@@ -338,6 +338,7 @@ fn (mut g GameClient) play(dt f32) {
 	if g.hud != unsafe { nil } {
 		g.hud.update(dt, g.clock)
 		g.update_plates()
+		g.update_minimap()
 		if g.hud.respawn.clicked || (cfg.auto && g.dead) {
 			g.net.send(packet(c_respawn))
 		}

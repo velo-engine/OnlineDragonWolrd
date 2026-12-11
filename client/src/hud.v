@@ -35,6 +35,7 @@ pub mut:
 	respawn    &render.Button = unsafe { nil }
 	plate_of   map[int]&core.Node
 	portrait   &core.Node = unsafe { nil }
+	minimap    &Minimap   = unsafe { nil }
 }
 
 pub fn build_hud(mut canvas core.Node, db &assets.AssetDatabase, element int) &Hud {
@@ -102,12 +103,15 @@ pub fn build_hud(mut canvas core.Node, db &assets.AssetDatabase, element int) &H
 	h.ping_l = ui_label(mut purse, 'Ping', core.vec2(92, 40), core.vec2(52, 26), '', 13, core.rgba(150,
 		230, 150, 255), 'right')
 
+	// ---- minimap, under the purse
+	h.minimap = build_minimap(mut root, info)
+
 	// ---- notice banner
 	mut nb := ui_node('Notice', core.vec2(0, 0), core.vec2(520, 40))
 	widget(mut nb, render.Widget{
 		align_center_x: true
 		align_top:      true
-		top:            116
+		top:            270
 	})
 	root.add_child(mut nb)
 	h.notice_l = ui_label(mut nb, 'Text', core.vec2(0, 0), core.vec2(520, 40), '', 22, core.white,
@@ -118,7 +122,7 @@ pub fn build_hud(mut canvas core.Node, db &assets.AssetDatabase, element int) &H
 	widget(mut bb, render.Widget{
 		align_center_x: true
 		align_top:      true
-		top:            160
+		top:            314
 	})
 	root.add_child(mut bb)
 	h.boss_l = ui_label(mut bb, 'Name', core.vec2(0, 0), core.vec2(360, 24), 'Vua Sói', 20, core.rgba(255,
