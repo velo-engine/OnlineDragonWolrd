@@ -40,7 +40,7 @@ pub mut:
 	up_bps    f32
 }
 
-const debug_lines = 8
+const debug_lines = 9
 
 fn build_debug(mut hud_root core.Node, shown bool) &DebugOverlay {
 	mut d := &DebugOverlay{
@@ -95,6 +95,9 @@ fn (mut d DebugOverlay) update(mut g GameClient, dt f32) {
 	r := dbg.renderer
 	draws := if r != unsafe { nil } { r.draw_calls } else { 0 }
 	tris := if r != unsafe { nil } { r.triangles } else { 0 }
+	culled := if r != unsafe { nil } { r.culled } else { 0 }
+	sh_draws := if r != unsafe { nil } { r.shadow_draw_calls } else { 0 }
+	sh_tris := if r != unsafe { nil } { r.shadow_triangles } else { 0 }
 	terrain_tris := if g.terrain != unsafe { nil } { g.terrain.resolution * g.terrain.resolution * 2 } else { 0 }
 	// the models on screen: count each loaded skinned model and its triangles
 	mut me_tris, mut models, mut skinned := 0, map[string]int{}, 0
@@ -117,7 +120,8 @@ fn (mut d DebugOverlay) update(mut g GameClient, dt f32) {
 	mut sc := g.scene()
 	vals := [
 		'FPS ${d.fps:.0}   ${d.avg_ms:.1} ms (max ${worst:.1})',
-		'Draw calls ${draws}   tris ${k(tris)}',
+		'Draw calls ${draws}   tris ${k(tris)}   bỏ qua ${culled}',
+		'Bóng: ${sh_draws} draw   ${k(sh_tris)} tris',
 		'  terrain ${k(terrain_tris)}   others ${k(tris - terrain_tris)}',
 		'Rồng của bạn: ${if me_tris > 0 { k(me_tris) + ' tris' } else { 'hình khối (chưa có model)' }}',
 		'Skinned ${skinned}   model khác nhau ${models.len}',

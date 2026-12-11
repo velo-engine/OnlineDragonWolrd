@@ -2,7 +2,7 @@
 node Main {
   Environment3D { sky = [170, 200, 240]  ground = [110, 100, 80]  ambient = 0.8  fog_color = [196, 222, 246]  fog_density = 0.012 }
   node Sun {
-    DirectionalLight3D { direction = [-0.45, -1, 0.35]  color = [255, 240, 215]  intensity = 1.05  shadows = true  shadow_distance = 38  shadow_resolution = 2048 }
+    DirectionalLight3D { direction = [-0.45, -1, 0.35]  color = [255, 240, 215]  intensity = 1.05  shadows = true  shadow_distance = 24  shadow_resolution = 1024 }
   }
   node Sky {
     Skybox3D { top = [58, 120, 215]  horizon = [196, 222, 246]  bottom = [150, 160, 150]  clouds = 0.5  sun_size = 0.04 }
@@ -14,7 +14,7 @@ node Main {
   node World {
     node Ground {
       Transform3D { }
-      Terrain3D { size = 250  resolution = 160  height = 9  seed = 20261211  frequency = 0.014  octaves = 4  flat_radius = 16  flat_blend = 22  flat_height = 0.25  tile = 70  sand_level = 0.12  rock_slope = 0.3  dirt_amount = 0.18 }
+      Terrain3D { size = 250  resolution = 112  cast_shadow = false  height = 9  seed = 20261211  frequency = 0.014  octaves = 4  flat_radius = 16  flat_blend = 22  flat_height = 0.25  tile = 70  sand_level = 0.12  rock_slope = 0.3  dirt_amount = 0.18 }
     }
     node Entities { }
     node Fx { Fx { } }

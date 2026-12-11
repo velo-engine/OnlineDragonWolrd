@@ -81,8 +81,9 @@ IMAGES = {
     "icon_claw": ("game skill icon, three glowing orange claw slash marks, dark round badge, vibrant, centered", 512, 512, "ui", False),
     "icon_fireball": ("game skill icon, a blazing fireball with flames, dark round badge, vibrant, centered", 512, 512, "ui", False),
     "icon_barrage": ("game skill icon, a stream of many small glowing magic bullets flying forward, dark round badge, vibrant, centered", 512, 512, "ui", False),
-    "menu_bg": ("fantasy game title screen background, a baby dragon sanctuary valley with floating islands, waterfalls, "
-                "sunrise sky, vertical composition, painterly, vibrant, no text", 576, 1024, "ui", False),
+    "menu_bg": ("scenery painting only: a lush fantasy valley where baby dragons live, floating grassy islands, "
+                "waterfalls, flowers, sunrise sky, a small cute baby dragon resting on a rock, vertical composition, "
+                "painterly, vibrant, empty sky area at the top, clean image without any writing", 576, 1024, "ui", False),
     "sky_pano": ("equirectangular 360 degree panorama of a bright fantasy sky, soft fluffy white clouds, blue sky gradient, "
                  "distant misty mountains on the horizon line, seamless, no ground", 2048, 1024, "textures", False),
     "tex_grass": ("seamless tileable top-down texture of lush stylized green grass, hand-painted game texture, even lighting", 512, 512, "textures", False),
@@ -157,12 +158,16 @@ def build_prop(name, desc, seed=5):
     log(name, f"=> client/assets/models/{name}.glb")
 
 
+NEG_TEXT = ("text, letters, words, title, logo, typography, caption, watermark, signature, chinese characters, "
+            "kanji, symbols, banner, label")
+
+
 def build_image(name, spec):
     prompt, w, h, folder, cut = spec
     out = ASSETS / folder / f"{name}.png"
     if out.exists():
         return
-    st, png = moss.image(prompt, w, h, seed=3, negative="text, watermark, letters")
+    st, png = moss.image(prompt, w, h, seed=3, negative=NEG_TEXT)
     if cut:
         png = moss.remove_bg(source_task_id=moss.task_id(st), crop=True, padding=4)
     out.parent.mkdir(parents=True, exist_ok=True)
