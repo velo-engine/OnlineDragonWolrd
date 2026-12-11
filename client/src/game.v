@@ -97,7 +97,12 @@ pub mut:
 	dead           bool        @[hide]
 	boss_id        int         @[hide]
 	welcomed       bool        @[hide]
+	srv_time       f64         @[hide] // estimated server time now (seconds), from the snapshots' ticks
+	srv_synced     bool        @[hide]
 }
+
+// server_tick_rate: the server's ticks per second (snapshot ticks -> seconds).
+const server_tick_rate = 20.0
 
 // client_of: the scene's GameClient.
 pub fn client_of(sc &core.Scene) &GameClient {
@@ -196,6 +201,9 @@ fn (mut g GameClient) send_hello() {
 
 pub fn (mut g GameClient) update(dt f32) {
 	g.clock += dt
+	if g.srv_synced {
+		g.srv_time += dt
+	}
 	if cfg.quit > 0 && g.clock > cfg.quit {
 		eprintln('[dragon] quit after ${cfg.quit}s: phase ${g.phase}, entities ${g.ents.len}, level ${g.stats.level}, kills ${g.stats.kills}, gold ${g.stats.gold}, recv ${g.net.recv_bytes} B, sent ${g.net.sent_bytes} B')
 		exit(0)
@@ -332,7 +340,7 @@ fn (mut g GameClient) play(dt f32) {
 				for d < -180 {
 					d += 360
 				}
-				t.rotation.y += d * f32(math.min(f32(1), dt * 14))
+				t.rotation.y += d * f32(1 - math.exp(-14 * dt))
 			}
 		}
 		lead := f32(g.ping_ms) / 2000 + 0.1
@@ -341,7 +349,7 @@ fn (mut g GameClient) play(dt f32) {
 		if ex * ex + ez * ez > 16 {
 			t.position.x, t.position.z = g.server_x, g.server_z
 		} else {
-			k := f32(math.min(f32(1), dt * if l > 0.05 { f32(2) } else { f32(5) }))
+			k := f32(1 - math.exp(-dt * if l > 0.05 { 2.0 } else { 5.0 }))
 			t.position.x += ex * k
 			t.position.z += ez * k
 		}
@@ -391,7 +399,7 @@ fn (mut g GameClient) update_camera(target core.Vec3, dt f32) {
 	mut cam := g.scene().find('Camera') or { return }
 	mut t := render3d.transform3d(mut cam)
 	want := core.vec3(target.x, target.y + 13.5, target.z - 10.5)
-	g.cam_pos = g.cam_pos.lerp(want, f32(math.min(f32(1), dt * 6)))
+	g.cam_pos = g.cam_pos.lerp(want, f32(1 - math.exp(-6 * dt)))
 	mut pos := g.cam_pos
 	if g.shake_t > 0 {
 		g.shake_t -= dt
@@ -619,7 +627,15 @@ fn (mut g GameClient) on_welcome(mut r PacketReader) {
 }
 
 fn (mut g GameClient) on_snapshot(mut r PacketReader) {
-	_ := r.get_u32()
+	st := f64(r.get_u32()) / server_tick_rate
+	// the server clock: runs with the frames, pulled gently toward each snapshot's time (so network jitter does
+	// not shake it) and reset on a big difference (first snapshot, reconnect, another server)
+	if !g.srv_synced || math.abs(st - g.srv_time) > 1 {
+		g.srv_time = st
+		g.srv_synced = true
+	} else {
+		g.srv_time += (st - g.srv_time) * 0.1
+	}
 	n := int(r.get_u16())
 	mut sc := g.scene()
 	mut parent := sc.find('World/Entities') or { return }
@@ -663,7 +679,8 @@ fn (mut g GameClient) on_snapshot(mut r PacketReader) {
 			g.server_x, g.server_z = x, z
 			e.tyaw = yaw
 		} else {
-			e.tx, e.tz, e.tyaw = x, z, yaw
+			e.add_sample(st, x, z)
+			e.tyaw = yaw
 		}
 		if e.state == st_dead && state != st_dead && id != g.my_id && !isnil(g.fx) {
 			g.fx.respawn(e.world_pos(), id)

@@ -40,7 +40,25 @@ pub mut:
 	gone_t     f32
 	last_x     f32
 	last_z     f32
+	// the server's recent positions of a remote entity, oldest first, drawn interpolated (see sample_at)
+	samples  [8]PosSample
+	nsamples int
 }
+
+// PosSample — where the server had an entity at a server time (seconds).
+struct PosSample {
+	t f64
+	x f32
+	z f32
+}
+
+// interp_delay: remote entities are drawn this far behind the newest server time, so there are almost always two
+// snapshots (10 per second) around the drawn moment and the movement is a straight line between them instead of a
+// rush toward each new position. 1.5 snapshot intervals absorbs normal network jitter.
+const interp_delay = 0.15
+
+// max_extrapolate: when the snapshots stop coming (a lag spike), keep the last motion going this long, then hold.
+const max_extrapolate = 0.1
 
 // make_entity builds the node of an entity (not yet in the scene).
 pub fn make_entity(db &assets.AssetDatabase, kind int, species int, is_me bool) &core.Node {
@@ -181,6 +199,59 @@ pub fn (mut v EntityView) snap(x f32, z f32, yaw f32) {
 	t.position.z = z
 	t.rotation.y = yaw
 	v.last_x, v.last_z = x, z
+	v.nsamples = 0
+}
+
+// add_sample stores the server's position at server time `st`. A jump of more than 8 m between two snapshots
+// (respawn, teleport) starts the history over, so the entity does not slide across the map.
+pub fn (mut v EntityView) add_sample(st f64, x f32, z f32) {
+	v.tx, v.tz = x, z
+	if v.nsamples > 0 {
+		last := v.samples[v.nsamples - 1]
+		if st <= last.t {
+			v.samples[v.nsamples - 1] = PosSample{last.t, x, z}
+			return
+		}
+		if (x - last.x) * (x - last.x) + (z - last.z) * (z - last.z) > 64 {
+			v.nsamples = 0
+		}
+	}
+	if v.nsamples == v.samples.len {
+		for i in 1 .. v.samples.len {
+			v.samples[i - 1] = v.samples[i]
+		}
+		v.nsamples--
+	}
+	v.samples[v.nsamples] = PosSample{st, x, z}
+	v.nsamples++
+}
+
+// sample_at: the position at server time `rt`, interpolated between the two snapshots around it (before the
+// oldest: the oldest; after the newest: the last motion carried on for at most max_extrapolate).
+fn (v &EntityView) sample_at(rt f64) (f32, f32) {
+	n := v.nsamples
+	if n == 0 {
+		return v.tx, v.tz
+	}
+	if n == 1 || rt <= v.samples[0].t {
+		return v.samples[0].x, v.samples[0].z
+	}
+	for i in 1 .. n {
+		b := v.samples[i]
+		if rt <= b.t {
+			a := v.samples[i - 1]
+			k := f32((rt - a.t) / (b.t - a.t))
+			return a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k
+		}
+	}
+	a := v.samples[n - 2]
+	b := v.samples[n - 1]
+	span := b.t - a.t
+	if span <= 0 || span > 0.5 {
+		return b.x, b.z
+	}
+	k := f32(math.min(rt - b.t, max_extrapolate) / span)
+	return b.x + (b.x - a.x) * k, b.z + (b.z - a.z) * k
 }
 
 pub fn (mut v EntityView) hit() {
@@ -202,14 +273,10 @@ pub fn (mut v EntityView) update(dt f32) {
 	gc := client_of(v.scene())
 	// position: remote entities ease toward the server's; our own dragon is moved by GameClient (prediction)
 	if !v.is_me {
-		dx := v.tx - t.position.x
-		dz := v.tz - t.position.z
-		if dx * dx + dz * dz > 64 {
-			t.position.x, t.position.z = v.tx, v.tz
+		if gc != unsafe { nil } && gc.srv_synced {
+			t.position.x, t.position.z = v.sample_at(gc.srv_time - interp_delay)
 		} else {
-			k := f32(1 - math.exp(-12 * dt))
-			t.position.x += dx * k
-			t.position.z += dz * k
+			t.position.x, t.position.z = v.tx, v.tz
 		}
 		// turn toward the server's yaw
 		mut d := v.tyaw - t.rotation.y
@@ -219,15 +286,15 @@ pub fn (mut v EntityView) update(dt f32) {
 		for d < -180 {
 			d += 360
 		}
-		t.rotation.y += d * f32(math.min(f32(1), dt * 12))
+		t.rotation.y += d * f32(1 - math.exp(-12 * dt))
 	}
 	// how fast it actually moves (drives the run clip)
 	mv := f32(math.sqrt((t.position.x - v.last_x) * (t.position.x - v.last_x) +
 		(t.position.z - v.last_z) * (t.position.z - v.last_z))) / math.max(dt, 0.001)
 	v.last_x, v.last_z = t.position.x, t.position.z
-	v.speed_seen += (mv - v.speed_seen) * f32(math.min(f32(1), dt * 8))
+	v.speed_seen += (mv - v.speed_seen) * f32(1 - math.exp(-8 * dt))
 	target_moving := if v.speed_seen > 0.4 { f32(1) } else { f32(0) }
-	v.moving += (target_moving - v.moving) * f32(math.min(f32(1), dt * 10))
+	v.moving += (target_moving - v.moving) * f32(1 - math.exp(-10 * dt))
 	ground := if gc != unsafe { nil } { gc.ground_at(t.position.x, t.position.z) } else { f32(0) }
 	v.anim_t += dt
 	if v.attack_t > 0 {
