@@ -105,6 +105,9 @@ pub const monsters = [
 
 pub const dragon_height = f32(1.15)
 
+// height of every model the MOSS pipeline makes (its bounds run y 0..2)
+pub const moss_model_height = f32(2.0)
+
 // skills (Cast.skill)
 pub const sk_claw = u8(1)
 pub const sk_fireball = u8(2)

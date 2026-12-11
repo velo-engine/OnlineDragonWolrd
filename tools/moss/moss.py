@@ -1,6 +1,7 @@
 """Client nhỏ cho dịch vụ MOSS (https://ai-images.vinazon.vn/docs): ảnh, tách nền, mô hình 3D (model -> texture -> rig -> animate).
 
 Key đọc từ biến môi trường MOSS_API_KEY hoặc file .env ở gốc dự án."""
+import urllib.parse
 import json, os, time, urllib.request, urllib.error, uuid, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -116,7 +117,7 @@ def texture(tid, size=1024):
 
 
 def rig(tid, front="+z"):
-    guess = jreq("GET", f"/api/3d/tasks/{tid}/rig-guess?front={front}")
+    guess = jreq("GET", f"/api/3d/tasks/{tid}/rig-guess?front={urllib.parse.quote(front)}")
     markers = guess.get("markers", guess)
     st = jreq("POST", f"/api/3d/tasks/{tid}/rig", {"markers": markers, "front": front})
     return poll("3d", task_id(st))
@@ -128,5 +129,15 @@ def animate(tid, presets, in_place=True):
     return poll("3d", task_id(st))
 
 
+def model_name(st):
+    """The GLB file name of a finished 3D task (the API gives it as model_url)."""
+    if st.get("model_filename"):
+        return st["model_filename"]
+    url = st.get("model_url") or st.get("full_model_url") or ""
+    if not url:
+        raise RuntimeError(f"3D task {st.get('id')} has no model file")
+    return url.rsplit("/", 1)[-1]
+
+
 def model_file(st):
-    return _req("GET", f"/api/3d/file/{st['model_filename']}")
+    return _req("GET", f"/api/3d/file/{model_name(st)}")

@@ -10,7 +10,7 @@ punch, jump) -> client/assets/models/<tên>.glb
 Prop 3D (cây, đá): ảnh -> mesh -> texture.
 Ảnh 2D: icon kỹ năng, nền menu, bầu trời toàn cảnh (skybox), texture địa hình -> client/assets/textures|ui/.
 """
-import argparse, json, pathlib, sys, threading, traceback
+import argparse, json, pathlib, shutil, subprocess, sys, threading, traceback
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -29,6 +29,35 @@ PROP_STYLE = "single object, full view, centered, stylized low poly 3D game asse
 NEG = "text, watermark, multiple characters, cropped, ground, scenery"
 
 ANIMS = ["idle", "walk", "run", "punch", "jump"]
+
+# triangle budget per model for mobile (texture 512px JPEG); the full MOSS models stay in art_raw/models
+TRIS = {"boss_wolfking": 4000, "dragon_fire": 3000, "dragon_frost": 3000, "dragon_leaf": 3000,
+        "tree": 800, "pine": 800, "rock": 400, "mushroom": 600}
+TRIS_MONSTER = 2000
+BLENDER = shutil.which("blender") or "/Applications/Blender.app/Contents/MacOS/Blender"
+
+
+def install_model(name, glb):
+    """Keep the full model in art_raw/models and put a decimated one (TRIS budget, 512px JPEG) in the game."""
+    raw = RAW / "models" / f"{name}.glb"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_bytes(glb)
+    optimize(name)
+
+
+def optimize(name):
+    raw = RAW / "models" / f"{name}.glb"
+    out = ASSETS / "models" / f"{name}.glb"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tris = TRIS.get(name, TRIS_MONSTER)
+    r = subprocess.run([BLENDER, "-b", "-P", str(ROOT / "tools/moss/optimize_glb.py"), "--", str(raw), str(out),
+                        "--tris", str(tris), "--tex", "512"], capture_output=True, text=True)
+    line = [l for l in r.stdout.splitlines() if l.startswith("[optimize]")]
+    if r.returncode != 0 or not line or not out.exists():
+        shutil.copyfile(raw, out)  # Blender missing or failed: ship the full model
+        log(name, f"không tối ưu được, dùng model gốc: {r.stderr[-300:]}")
+    else:
+        log(name, line[0])
 
 CHARS = {
     "dragon_fire": "a baby red fire dragon with small orange wings, cream belly, tiny horns and a flame-tipped tail",
@@ -99,7 +128,7 @@ def step(name, key, fn):
         return s[key]
     st = fn()
     save(name, key, moss.task_id(st))
-    save(name, key + "_file", st["model_filename"])
+    save(name, key + "_file", moss.model_name(st))
     log(name, f"{key} xong ({st.get('duration_seconds') or '?'}s)")
     return moss.task_id(st)
 
@@ -116,20 +145,16 @@ def build_char(name, desc, seed=11):
     t = step(name, "texture", lambda: moss.texture(m, 1024))
     r = step(name, "rig", lambda: moss.rig(t))
     a = step(name, "animate", lambda: moss.animate(r, ANIMS, in_place=True))
-    out = ASSETS / "models" / f"{name}.glb"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(moss.model_file({"model_filename": STATE[name]["animate_file"]}))
-    log(name, f"=> {out.relative_to(ROOT)}")
+    install_model(name, moss.model_file({"model_filename": STATE[name]["animate_file"]}))
+    log(name, f"=> client/assets/models/{name}.glb")
 
 
 def build_prop(name, desc, seed=5):
     img = ref_image(name, f"{desc}, {PROP_STYLE}", seed)
     m = step(name, "model", lambda: moss.model_from_image(img, seed=seed, faces=4000))
     t = step(name, "texture", lambda: moss.texture(m, 1024))
-    out = ASSETS / "models" / f"{name}.glb"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(moss.model_file({"model_filename": STATE[name]["texture_file"]}))
-    log(name, f"=> {out.relative_to(ROOT)}")
+    install_model(name, moss.model_file({"model_filename": STATE[name]["texture_file"]}))
+    log(name, f"=> client/assets/models/{name}.glb")
 
 
 def build_image(name, spec):
@@ -150,7 +175,13 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--optimize", action="store_true", help="chỉ tối ưu lại các model đã tải (art_raw/models)")
     a = ap.parse_args()
+    if a.optimize:
+        for raw in sorted((RAW / "models").glob("*.glb")):
+            if not a.only or raw.stem in a.only.split(","):
+                optimize(raw.stem)
+        return
     only = [x for x in a.only.split(",") if x]
     jobs = [(n, build_char, d) for n, d in CHARS.items()] + [(n, build_prop, d) for n, d in PROPS.items()] + \
            [(n, build_image, s) for n, s in IMAGES.items()]

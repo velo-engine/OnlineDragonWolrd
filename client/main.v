@@ -9,6 +9,7 @@ import velo.render3d
 // Dragon World Online — client.
 //   velo run                                   desktop, server ws://127.0.0.1:7350/ws
 //   velo run . --server ws://host:7350/ws      another server (or DRAGON_SERVER=...)
+//   velo run . --debug                         stats overlay (F3 toggles it)
 //   velo run . --name Bao --auto               log in as "Bao" and let the dragon walk around by itself (demo/test)
 //   velo run android | ios-sim                 phones (the server address is saved from the login screen)
 fn main() {
@@ -30,7 +31,7 @@ fn main() {
 		eprintln(err)
 		exit(1)
 	}
-	render3d.install(mut game)
+	src.set_renderer(render3d.install(mut game))
 	src.register_components(mut game.registry)
 	game.run()
 }

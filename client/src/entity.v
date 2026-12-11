@@ -65,7 +65,12 @@ pub fn make_entity(db &assets.AssetDatabase, kind int, species int, is_me bool) 
 		fig = info.model
 	}
 	mut body := core.Node.new('Body')
-	body.add_component(&render3d.Transform3D{})
+	model_id := db.id_of('models/${model_name}.glb') or { '' }
+	// MOSS models stand 2 m tall with their feet at y=0, facing +z: scale them to the creature's height
+	s := if model_id != '' { v.height / moss_model_height } else { f32(1) }
+	body.add_component(&render3d.Transform3D{
+		scale: core.vec3(s, s, s)
+	})
 	if id := db.id_of('models/${model_name}.glb') {
 		body.add_component(&render3d.SkinnedModel3D{
 			model:    assets.ref[assets.Model](id)

@@ -15,6 +15,8 @@ mut:
 	name   string
 	auto   bool // log in at once and roam by itself (demo, smoke test)
 	quit   f32  // --quit-after N: close after N seconds (tests)
+	fresh  bool // --new: forget the saved character and pick a new dragon
+	debug  bool // --debug: show the stats overlay (F3 toggles it)
 }
 
 const cfg = &Config{}
@@ -29,6 +31,10 @@ pub fn configure(args []string) {
 			c.name = args[i + 1]
 		} else if a == '--auto' {
 			c.auto = true
+		} else if a == '--new' {
+			c.fresh = true
+		} else if a == '--debug' {
+			c.debug = true
 		} else if a == '--quit-after' && i + 1 < args.len {
 			c.quit = args[i + 1].f32()
 		}
@@ -81,6 +87,7 @@ pub mut:
 	send_t         f32         @[hide]
 	ping_t         f32         @[hide]
 	ping_ms        int         @[hide]
+	dbg_ui         &DebugOverlay = unsafe { nil } @[hide]
 	clock          f32         @[hide]
 	later          []Later     @[hide]
 	shake_t        f32         @[hide]
@@ -182,7 +189,7 @@ fn (mut g GameClient) connect() {
 fn (mut g GameClient) send_hello() {
 	mut p := packet(c_hello)
 	p.put_u16(proto_version)
-	p.put_str(g.scene().store.get_string('token', ''))
+	p.put_str(if cfg.fresh { '' } else { g.scene().store.get_string('token', '') })
 	p.put_str(g.name)
 	g.net.send(p)
 }
@@ -253,6 +260,7 @@ fn (mut g GameClient) back_to_login(err string) {
 	if g.hud != unsafe { nil } {
 		g.hud.root.destroy()
 		g.hud = unsafe { nil }
+		g.dbg_ui = unsafe { nil }
 	}
 	g.menus.login.active = true
 	g.menus.choose.active = false
@@ -264,6 +272,10 @@ fn (mut g GameClient) back_to_login(err string) {
 // ---------- playing ----------
 
 fn (mut g GameClient) play(dt f32) {
+	if g.dbg_ui != unsafe { nil } {
+		mut d := g.dbg_ui
+		d.update(mut g, dt)
+	}
 	mut inp := g.input()
 	// joystick (or WASD / arrows on desktop). The camera looks along +z, so screen right is world -x and
 	// screen up is world +z; the joystick's y grows downward.
@@ -592,6 +604,7 @@ fn (mut g GameClient) on_welcome(mut r PacketReader) {
 	mut sc := g.scene()
 	mut canvas := sc.find('HUD') or { return }
 	g.hud = build_hud(mut canvas, sc.assets, g.element)
+	g.dbg_ui = build_debug(mut g.hud.root, cfg.debug || (g.dbg_ui != unsafe { nil } && g.dbg_ui.shown))
 	g.hud.set_stats(g.stats, g.name)
 	g.phase = .playing
 	g.dead = false
