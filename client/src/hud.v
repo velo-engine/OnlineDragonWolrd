@@ -333,8 +333,9 @@ pub fn (mut h Hud) float_text(at core.Vec2, text string, size int, color core.Co
 	h.floats.add_child(mut n)
 }
 
-// plate: the name plate of an entity (made on first use).
-pub fn (mut h Hud) plate(id int, name string, level int, hostile bool, boss bool) &core.Node {
+// plate: the name plate of an entity (made on first use). Dragons get two lines, a title earned by level over
+// "LvN · name" (yellow for your own dragon); monsters get "LvN · name" over a health bar.
+pub fn (mut h Hud) plate(id int, name string, level int, hostile bool, boss bool, me bool) &core.Node {
 	if p := h.plate_of[id] {
 		return p
 	}
@@ -344,18 +345,44 @@ pub fn (mut h Hud) plate(id int, name string, level int, hostile bool, boss bool
 		mut tt := unsafe { t }
 		tt.anchor = core.vec2(0.5, 1)
 	}
-	col := if hostile { core.rgba(255, 225, 200, 255) } else { core.rgba(170, 230, 255, 255) }
-	ui_label(mut n, 'Name', core.vec2(-w / 2 - 20, -32), core.vec2(w + 40, 20), 'Lv${level} ${name}', if boss {
-		17
+	line := 'Lv${level} · ${name}'
+	if !hostile {
+		ui_label(mut n, 'Title', core.vec2(-w / 2 - 40, -40), core.vec2(w + 80, 18), level_title(level),
+			13, core.rgba(255, 255, 255, 255), 'center')
+		ui_label(mut n, 'Name', core.vec2(-w / 2 - 40, -22), core.vec2(w + 80, 18), line, 13, if me {
+			core.rgba(255, 214, 70, 255)
+		} else {
+			core.rgba(255, 255, 255, 255)
+		}, 'center')
+		if !me {
+			mut bar := ui_bar(mut n, 'HP', core.vec2(-w / 3, -4), core.vec2(w * 2 / 3, 5), core.rgba(80,
+				220, 110, 255))
+			_ = bar
+		}
 	} else {
-		13
-	}, col, 'center')
-	mut bar := ui_bar(mut n, 'HP', core.vec2(-w / 2, -12), core.vec2(w, if boss { 10 } else { 7 }),
-		if hostile { core.rgba(230, 60, 60, 255) } else { core.rgba(80, 220, 110, 255) })
-	_ = bar
+		ui_label(mut n, 'Name', core.vec2(-w / 2 - 30, -30), core.vec2(w + 60, 18), line, if boss {
+			17
+		} else {
+			13
+		}, core.rgba(255, 236, 220, 255), 'center')
+		mut bar := ui_bar(mut n, 'HP', core.vec2(-w / 2, -12), core.vec2(w, if boss { 10 } else { 7 }),
+			core.rgba(230, 60, 60, 255))
+		_ = bar
+	}
 	h.plates.add_child(mut n)
 	h.plate_of[id] = n
 	return n
+}
+
+// level_title: the rank shown over a dragon's name.
+fn level_title(level int) string {
+	return match true {
+		level < 5 { 'Rồng Non' }
+		level < 10 { 'Rồng Tập Bay' }
+		level < 20 { 'Chiến Binh Rồng' }
+		level < 30 { 'Hiệp Sĩ Rồng' }
+		else { 'Rồng Huyền Thoại' }
+	}
 }
 
 pub fn (mut h Hud) drop_plate(id int) {

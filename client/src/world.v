@@ -65,10 +65,11 @@ pub fn build_world(mut sc core.Scene, terrain &render3d.Terrain3D) {
 	mut world := sc.find('World') or { return }
 	if terrain != unsafe { nil } {
 		mut t := unsafe { terrain }
-		t.layer0 = tex_ref(db, 'textures/tex_grass.png')
-		t.layer1 = tex_ref(db, 'textures/tex_dirt.png')
-		t.layer2 = tex_ref(db, 'textures/tex_rock.png')
-		t.layer3 = tex_ref(db, 'textures/tex_sand.png')
+		// a clean toy-town look: flat pastel grass, rock and sand, and white paving tiles for the square and roads
+		t.color0 = core.rgba(102, 188, 82, 255)
+		t.color2 = core.rgba(178, 176, 170, 255)
+		t.color3 = core.rgba(222, 204, 150, 255)
+		t.layer1 = tex_ref(db, 'textures/tex_tile.png')
 		// the village square and the roads to every hunting ground
 		t.paint(0, 0, 11, 1, 1)
 		for z in zone_centers {

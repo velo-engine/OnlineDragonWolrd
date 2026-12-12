@@ -94,7 +94,7 @@ pub fn make_entity(db &assets.AssetDatabase, kind int, species int, is_me bool) 
 			model:    assets.ref[assets.Model](id)
 			clip:     'idle'
 			fade:     0.15
-			rim:      0.35
+			rim:      0.15
 			in_place: true
 			shadow:   true
 		})
@@ -103,6 +103,23 @@ pub fn make_entity(db &assets.AssetDatabase, kind int, species int, is_me bool) 
 		build_figure(mut body, fig, species)
 	}
 	n.add_child(mut body)
+	// a soft white ring on the ground around the feet, as in toy-town games
+	mut foot := core.Node.new('FootRing')
+	r := clampf(v.height * 0.42, 0.45, 2.4)
+	foot.add_component(&render3d.Transform3D{
+		position: core.vec3(0, 0.04, 0)
+		scale:    core.vec3(r, 1, r)
+	})
+	foot.add_component(&render3d.MeshRenderer3D{
+		mesh:           'ring'
+		color:          if is_me { core.rgba(255, 255, 255, 200) } else { core.rgba(255, 255, 255, 130) }
+		blend:          'alpha'
+		unlit:          true
+		double_sided:   true
+		cast_shadow:    false
+		receive_shadow: false
+	})
+	n.add_child(mut foot)
 	if kind == 0 {
 		add_aura(mut n, species)
 	} else if species < monsters.len && monsters[species].boss {

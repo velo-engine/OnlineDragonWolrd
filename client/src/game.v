@@ -398,7 +398,8 @@ fn (mut g GameClient) auto_move(dt f32) (f32, f32) {
 fn (mut g GameClient) update_camera(target core.Vec3, dt f32) {
 	mut cam := g.scene().find('Camera') or { return }
 	mut t := render3d.transform3d(mut cam)
-	want := core.vec3(target.x, target.y + 13.5, target.z - 10.5)
+	// a close, low third-person view (about 33 degrees down), so the creatures fill the screen
+	want := core.vec3(target.x, target.y + 7.6, target.z - 9.6)
 	g.cam_pos = g.cam_pos.lerp(want, f32(1 - math.exp(-6 * dt)))
 	mut pos := g.cam_pos
 	if g.shake_t > 0 {
@@ -408,7 +409,7 @@ fn (mut g GameClient) update_camera(target core.Vec3, dt f32) {
 	}
 	t.position = pos
 	// look at a point a bit above the dragon's feet
-	look := core.vec3(target.x, target.y + 0.8, target.z + 0.5) - g.cam_pos
+	look := core.vec3(target.x, target.y + 1.0, target.z + 1.2) - g.cam_pos
 	pitch := f32(math.atan2(-look.y, math.sqrt(look.x * look.x + look.z * look.z)) * 180 / math.pi)
 	t.rotation = core.vec3(-pitch, 180, 0)
 	// ambient particles follow the view
@@ -430,7 +431,7 @@ fn (mut g GameClient) update_plates() {
 	mut h := g.hud
 	mut boss_seen := false
 	for id, e in g.ents {
-		if id == g.my_id || e.gone || e.state == st_dead {
+		if e.gone || e.state == st_dead {
 			h.drop_plate(id)
 			continue
 		}
@@ -441,7 +442,7 @@ fn (mut g GameClient) update_plates() {
 			h.boss_bar.progress = e.hp
 			h.boss_l.text = 'Lv${e.level} ${e.name}'
 		}
-		mut pl := h.plate(id, e.name, e.level, e.kind == 1, boss)
+		mut pl := h.plate(id, e.name, e.level, e.kind == 1, boss, id == g.my_id)
 		pl.active = front
 		pl.position = at
 		if hp := pl.find('HP') {
