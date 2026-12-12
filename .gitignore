@@ -7,3 +7,4 @@ server/dragonworld
 client/dragon_client
 client/client
 *.dSYM/
+client/build
